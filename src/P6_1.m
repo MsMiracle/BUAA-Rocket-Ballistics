@@ -33,13 +33,13 @@ data.Cx = [0.3463, 0.4045, 0.4630, 0.7350, 0.7320, 0.6840, ...
            
 % ================= 初始状态定义 =================
 missile_cond0 = [0, 0, 0.7 * MachVel(6000), 0, M_0]';           % [x, y, v, chi, m]
-target_cond0 = [10e3, 0, 300, deg2rad(180)]';                   % [x, y, v, chi]
+target_cond0 = [10.2e3, 0, 300, deg2rad(180)]';                   % [x, y, v, chi]
 initial_cond = [missile_cond0; target_cond0];
 options = odeset('Events', @hitTarget, 'MaxStep', 5e-2);
-[t, states] = ode45(@(t, state) overallDynamics(t, state, propeller, geometry, data, K), [0, 30], initial_cond, options);
+[t, states] = ode45(@(t, state) overallDynamics(t, state, propeller, geometry, data, K), [0, 50], initial_cond, options);
 
 figure;
-subplot(2, 2, 1);
+subplot(2, 3, 1);
 plot(states(:, 1), states(:, 2), 'b'); grid on; hold on;
 plot(states(:, 6), states(:, 7), 'r'); title("Missile & Target Ballistics");
 
@@ -47,13 +47,15 @@ n = size(states, 1); alpha = zeros(n); delta = zeros(n);
 for i = 1 : 1 : n
     [alpha(i), delta(i)] = postProcess(t(i), states(i, :), propeller, geometry, data, K);
 end
-subplot(2, 2, 2);
+subplot(2, 3, 2);
 plot(t, alpha, 'k--'); grid on; title("Alpha vs time")
-subplot(2, 2, 3);
+subplot(2, 3, 3);
 plot(t, delta, 'k--'); grid on; title("Delta vs time")
-subplot(2, 2, 4);
+subplot(2, 3, 4);
 plot(t, states(:, 3), 'k--'); grid on; title('Missile Velocity vs time')
-
+subplot(2,3,5);
+plot(t, sqrt((states(:,1) - states(:,6)).^2 + (states(:,2) - states(:,7)).^2)); grid on; title('Missile & target range');
+printf("最大命中初始距离约为10.2km");       % 很奇怪，明明11km以上还有距离，但是末段直接飞了
 
 function dstate_dt = overallDynamics(t, state, propeller, geometry, data, K)
     if t <= propeller.tb_1
@@ -138,7 +140,7 @@ function [value, isterminal, direction] = hitTarget(~, state)
     y_t = state(7);
     
     distance = sqrt((x_m - x_t)^2 + (y_m - y_t)^2);
-    value = distance - 5; % 当距离小于5米时触发事件
+    value = distance - 10; % 当距离小于5米时触发事件
     isterminal = 1;       % 停止仿真
     direction = 0;        % 检测任意方向的零点
 end

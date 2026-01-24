@@ -39,71 +39,59 @@ options = odeset('Events', @hitTarget, 'MaxStep', 0.05, 'RelTol', 1e-5);
 [t, states] = ode45(@(t, state) sightDynamics(t, state, V_T0, S, data), [0, 40], initial_cond, options);
 
 %% =================== 动态可视化部分 ===================
-figure('Color', 'w', 'Name', '导弹拦截仿真动画');
+figure('Color', 'w');
 hold on; grid on; axis equal;
 xlabel('距离 Range (m)'); ylabel('高度 Altitude (m)');
 
 % 1. 绘制静态背景轨迹（浅色，用于参照）
-plot(states(:, 1), states(:, 2), 'b--', 'LineWidth', 0.5, 'DisplayName', '导弹预设轨迹');
-plot(states(:, 6), states(:, 7), 'r--', 'LineWidth', 0.5, 'DisplayName', '目标预设轨迹');
+plot(states(:, 1), states(:, 2), 'b', 'LineWidth', 0.5);
+plot(states(:, 6), states(:, 7), 'r', 'LineWidth', 0.5);
 
-% 2. 初始化动态对象
-% 导弹：蓝色三角形
-h_missile = plot(states(1, 1), states(1, 2), 'b^', 'MarkerFaceColor', 'b', 'MarkerSize', 8, 'DisplayName', '导弹');
-% 目标：红色圆形
-h_target  = plot(states(1, 6), states(1, 7), 'ro', 'MarkerFaceColor', 'r', 'MarkerSize', 8, 'DisplayName', '目标');
-% 视线：黑色虚线
-h_los     = plot([states(1,1), states(1,6)], [states(1,2), states(1,7)], 'k--', 'LineWidth', 1, 'DisplayName', '视线');
-h_ground  = plot([0, states(1,6)], [0, states(1,7)], 'k--', 'LineWidth', 1, 'DisplayName', '观测站视线');
-% 轨迹拖尾（实线）
-h_trail_m = plot(states(1,1), states(1,2), 'b-', 'LineWidth', 1.5, 'HandleVisibility', 'off');
-h_trail_t = plot(states(1,6), states(1,7), 'r-', 'LineWidth', 1.5, 'HandleVisibility', 'off');
+figure;
+subplot(3,2,1);
+plot(t, states(:,3), 'b', 'LineWidth', 1.2);
+xlabel('时间 (s)'); ylabel('速度 (m/s)');
+title('导弹速度');
 
-legend('show', 'Location', 'best');
+subplot(3,2,2);
+P = arrayfun(@(tt) propeller(tt), t);
+plot(t, P, 'r', 'LineWidth', 1.2);
+xlabel('时间 (s)'); ylabel('推力 (N)');
+title('推力');
 
-% 3. 动画循环
-nPoints = length(t);
-% 步长控制：如果点太多，为了动画流畅，跳过一些点
-step_size = max(1, floor(nPoints / 300)); 
+subplot(3,2,3);
+plot(t, states(:,4), 'g', 'LineWidth', 1.2);
+xlabel('时间 (s)'); ylabel('质量 (kg)');
+title('导弹质量');
 
-for k = 1:step_size:nPoints
-    % 获取当前坐标
-    xm = states(k, 1); ym = states(k, 2);
-    xt = states(k, 6); yt = states(k, 7);
-    
-    % 更新标记位置
-    set(h_missile, 'XData', xm, 'YData', ym);
-    set(h_target,  'XData', xt, 'YData', yt);
-    
-    % 更新视线 (连接导弹和目标)
-    set(h_los, 'XData', [xm, xt], 'YData', [ym, yt]);
-    set(h_ground, 'XData', [0, xt], 'YData', [0, yt]);
-    
-    % 更新拖尾轨迹 (从开始到当前)
-    set(h_trail_m, 'XData', states(1:k, 1), 'YData', states(1:k, 2));
-    set(h_trail_t, 'XData', states(1:k, 6), 'YData', states(1:k, 7));
-    
-    % 计算实时距离
-    dist = sqrt((xm - xt)^2 + (ym - yt)^2);
-    
-    % 更新标题
-    title(sprintf('Time: %.2f s | Distance: %.2f m | Altitude: %.0f m', t(k), dist, ym));
-    
-    % 强制刷新绘图
-    drawnow limitrate; 
-    
-    % 如果想看慢一点，可以取消下面这行的注释
-    pause(0.01); 
+subplot(3,2,4);
+alpha = zeros(size(t));
+for i = 1:length(t)
+    xm = states(i,1); ym = states(i,2); vm = states(i,3); mm = states(i,4); gamma_m = states(i,5);
+    xt = states(i,6); yt = states(i,7);
+    lambda = atan2(yt, xt);
+    rt = norm([xt; yt]);
+    gamma_t = deg2rad(180);
+    V_T0 = 300;
+    drt_dt = V_T0 * cos(gamma_t - lambda);
+    drm_dt = vm * cos(gamma_m - lambda);
+    dlambda_dt = V_T0 * sin(gamma_t - lambda) / rt;
+    ddlambda_ddt = -2 * drt_dt * dlambda_dt / rt;
+    dgamma_dt = (norm([xm; ym]) * ddlambda_ddt + 2 * drm_dt * dlambda_dt) / (vm * cos(gamma_m - lambda));
+    rho = rho_(ym); M = vm / (20.05 * sqrt(temp(ym)));
+    [P, mdot] = propeller(t(i));
+    alpha(i) = (mm * vm * dgamma_dt + mm * 9.81 * cos(gamma_m)) ...
+        / (P + 0.5 * rho * vm^2 * S * rad2deg(interp1(data.M_cy, data.Cy_slope, M, 'linear', 'extrap')));
 end
+plot(t, rad2deg(alpha), 'm', 'LineWidth', 1.2);
+xlabel('时间 (s)'); ylabel('攻角 (deg)');
+title('攻角');
 
-% 确保显示最后一帧（命中点）
-k = nPoints;
-set(h_missile, 'XData', states(k,1), 'YData', states(k,2));
-set(h_target,  'XData', states(k,6), 'YData', states(k,7));
-set(h_los,     'XData', [states(k,1), states(k,6)], 'YData', [states(k,2), states(k,7)]);
-dist = sqrt((states(k,1)-states(k,6))^2 + (states(k,2)-states(k,7))^2);
-min_dist = min(sqrt((states(:,1)-states(:,6)).^2 + (states(:,2)-states(:,7)).^2));
-title(sprintf('FINAL RESULT - Time: %.2f s | Miss Distance: %.2f m | Min Distance: %.2f', t(k), dist, min_dist));
+subplot(3,2,[5 6]);
+dist = sqrt((states(:,1) - states(:,6)).^2 + (states(:,2) - states(:,7)).^2);
+plot(t, dist, 'k', 'LineWidth', 1.2);
+xlabel('时间 (s)'); ylabel('距离 (m)');
+title('弹目相对距离');
 
 function dstate_dt = sightDynamics(t, state, V_T0, S, data)
     xm = state(1);

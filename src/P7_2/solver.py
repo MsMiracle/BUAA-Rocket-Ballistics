@@ -34,7 +34,7 @@ class Solver:
     def _propagate(self):
         self.time += self.dt
 
-        self.M_now += self.omega * self.dt                  # 真近点角推进
+        self.M_now += self.omega * self.dt
         self.E_now = newton(
             func = lambda E: E - self.e * np.sin(E) - self.M_now,
             x0 = self.E_now
